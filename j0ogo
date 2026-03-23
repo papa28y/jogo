@@ -1,0 +1,256 @@
+import pygame
+import random
+import sys
+
+# Inicialização do Pygame
+pygame.init()
+
+# Configurações da tela
+LARGURA = 700
+ALTURA = 600
+tela = pygame.display.set_mode((LARGURA, ALTURA))
+pygame.display.set_caption("Quadrado Boll")
+relogio = pygame.time.Clock()
+
+# Cores
+PRETO = (0, 0, 0)
+BRANCO = (255, 255, 255)
+ROXO_ESCURO = (15, 5, 35)
+ROXO_CLARO = (50, 20, 80)
+VERDE = (0, 255, 100)
+AMARELO = (255, 255, 0)
+ROSA = (255, 100, 200)
+LARANJA = (255, 150, 0)
+AZUL = (100, 150, 255)
+
+# Fontes
+fonte_grande = pygame.font.Font(None, 60)
+fonte_media = pygame.font.Font(None, 40)
+fonte_pequena = pygame.font.Font(None, 28)
+
+class Quadrado:
+    def __init__(self):
+        self.reset()
+        
+    def reset(self):
+        """Quadrado sempre CAI de cima para baixo"""
+        self.x = LARGURA // 2 - 12 + random.randint(-30, 30)
+        self.y = -30
+        self.lado = 25
+        self.vx = random.randint(-2, 2)  # Pouco movimento lateral
+        self.vy = 8  # SEMPRE para BAIXO inicialmente
+        self.cor = BRANCO
+        self.rebateu = False  # Só acerta placas APÓS rebater
+        
+    def mover(self):
+        self.x += self.vx
+        self.y += self.vy
+        
+        # Bordas laterais
+        if self.x <= 0 or self.x >= LARGURA - self.lado:
+            self.vx *= -1
+            
+        # NUNCA rebate no topo - só cai
+        # Aceleração para baixo
+        self.vy += 0.3
+        self.vy = min(self.vy, 15)  # Velocidade máxima
+        
+    def rebater(self):
+        """Rebate para CIMA após acertar barra"""
+        self.vy *= -1.2  # Vai para cima
+        self.vx += random.randint(-2, 2)
+        self.rebateu = True  # Agora pode acertar placas
+        
+    def desenhar(self, tela):
+        pygame.draw.rect(tela, self.cor, (self.x, self.y, self.lado, self.lado))
+        # Efeito de brilho
+        pygame.draw.rect(tela, ROXO_CLARO, (self.x, self.y, self.lado, self.lado), 2)
+        
+    def colide_com_barra(self, barra):
+        return (self.x < barra.x + barra.largura and
+                self.x + self.lado > barra.x and
+                self.y + self.lado > barra.y and
+                self.y < barra.y + barra.altura and
+                self.vy > 0)  # Só rebate se estiver caindo
+
+class Barra:
+    def __init__(self):
+        self.largura = 80
+        self.altura = 15
+        self.y = ALTURA - 70
+        self.x = LARGURA // 2 - self.largura // 2
+        self.velocidade = 12
+        
+    def mover_esquerda(self):
+        self.x = max(0, self.x - self.velocidade)
+        
+    def mover_direita(self):
+        self.x = min(LARGURA - self.largura, self.x + self.velocidade)
+        
+    def desenhar(self, tela):
+        pygame.draw.rect(tela, BRANCO, (self.x, self.y, self.largura, self.altura))
+        pygame.draw.rect(tela, ROXO_CLARO, (self.x, self.y, self.largura, self.altura), 3)
+
+class Placa:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+        self.largura = 100
+        self.altura = 18
+        self.cor = random.choice([VERDE, AMARELO, ROSA, LARANJA, AZUL])
+        self.ativa = True
+        self.premiada = random.random() < 0.35
+        
+    def desenhar(self, tela):
+        if self.ativa:
+            pygame.draw.rect(tela, self.cor, (self.x, self.y, self.largura, self.altura))
+            pygame.draw.rect(tela, BRANCO, (self.x, self.y, self.largura, self.altura), 2)
+            if self.premiada:
+                pygame.draw.circle(tela, BRANCO, 
+                                 (int(self.x + self.largura - 15), int(self.y + 9)), 6)
+                
+    def colide_com_quadrado(self, quadrado):
+        return (quadrado.x < self.x + self.largura and
+                quadrado.x + quadrado.lado > self.x and
+                quadrado.y < self.y + self.altura and
+                quadrado.y + quadrado.lado > self.y)
+
+def criar_placas():
+    placas = []
+    for i in range(15):
+        tentativas = 0
+        while tentativas < 50:
+            x = random.randint(25, LARGURA - 125)
+            y = random.randint(50, ALTURA - 150)
+            sobrepoe = False
+            for placa in placas:
+                dist_x = abs(x - placa.x)
+                dist_y = abs(y - placa.y)
+                if dist_x < 90 and dist_y < 45:
+                    sobrepoe = True
+                    break
+            if not sobrepoe:
+                placas.append(Placa(x, y))
+                break
+            tentativas += 1
+    return placas
+
+def desenhar_fundo_roxo(tela):
+    tela.fill(ROXO_ESCURO)
+    # Estrelas de fundo
+    for _ in range(50):
+        x = random.randint(0, LARGURA)
+        y = random.randint(0, ALTURA)
+        pygame.draw.circle(tela, ROXO_CLARO, (x, y), 1)
+
+def tela_inicial():
+    while True:
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if evento.type == pygame.MOUSEBUTTONDOWN:
+                mx, my = pygame.mouse.get_pos()
+                if LARGURA//2 - 130 <= mx <= LARGURA//2 + 130 and ALTURA//2 <= my <= ALTURA//2 + 70:
+                    return True
+            if evento.type == pygame.KEYDOWN:
+                if evento.key == pygame.K_SPACE:
+                    return True
+        
+        desenhar_fundo_roxo(tela)
+        
+        # Título
+        titulo = fonte_grande.render("QUADRADO BOLL", True, BRANCO)
+        titulo_rect = titulo.get_rect(center=(LARGURA//2, ALTURA//2 - 40))
+        tela.blit(titulo, titulo_rect)
+        
+        # Botão
+        botao_rect = pygame.Rect(LARGURA//2 - 130, ALTURA//2, 260, 70)
+        pygame.draw.rect(tela, BRANCO, botao_rect)
+        pygame.draw.rect(tela, ROXO_CLARO, botao_rect, 4)
+        
+        texto = fonte_media.render("INICIAR JOGO", True, ROXO_ESCURO)
+        texto_rect = texto.get_rect(center=botao_rect.center)
+        tela.blit(texto, texto_rect)
+        
+        instrucoes = fonte_pequena.render("Rebata o quadrado nas placas coloridas! A/D ou SETAS", True, BRANCO)
+        instrucoes_rect = instrucoes.get_rect(center=(LARGURA//2, ALTURA - 40))
+        tela.blit(instrucoes, instrucoes_rect)
+        
+        pygame.display.flip()
+        relogio.tick(60)
+
+def main():
+    if not tela_inicial():
+        return
+    
+    quadrado = Quadrado()
+    barra = Barra()
+    placas = criar_placas()
+    pontos = 0
+    tempo_criacao = 0
+    
+    rodando = True
+    while rodando:
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                rodando = False
+        
+        # Controles
+        teclas = pygame.key.get_pressed()
+        if teclas[pygame.K_a] or teclas[pygame.K_LEFT]:
+            barra.mover_esquerda()
+        if teclas[pygame.K_d] or teclas[pygame.K_RIGHT]:
+            barra.mover_direita()
+        
+        desenhar_fundo_roxo(tela)
+        
+        # Mover quadrado (SEMPRE CAI)
+        quadrado.mover()
+        
+        # Se passou da tela, reinicia
+        if quadrado.y > ALTURA + 50:
+            quadrado.reset()
+        
+        # COLISÃO COM BARRA (ÚNICO jeito de rebater)
+        if quadrado.colide_com_barra(barra):
+            quadrado.rebater()
+        
+        # COLISÃO COM PLACAS (SÓ APÓS REBATER)
+        if quadrado.rebateu:
+            for placa in placas:
+                if placa.ativa and placa.colide_com_quadrado(quadrado):
+                    placa.ativa = False
+                    pontos += 20
+                    # Efeito de explosão visual
+                    break
+        
+        # Checar placas
+        placas_restantes = [p for p in placas if p.ativa]
+        if not placas_restantes:
+            tempo_criacao += 1
+            if tempo_criacao > 120:
+                placas = criar_placas()
+                tempo_criacao = 0
+        
+        # Desenhar TUDO
+        for placa in placas:
+            placa.desenhar(tela)
+        quadrado.desenhar(tela)
+        barra.desenhar(tela)
+        
+        # HUD
+        pontos_texto = fonte_media.render(f"PONTOS: {pontos}", True, BRANCO)
+        tela.blit(pontos_texto, (15, 15))
+        
+        placas_texto = fonte_pequena.render(f"PLACAS: {len(placas_restantes)}/{len(placas)}", True, BRANCO)
+        tela.blit(placas_texto, (15, 50))
+        
+        pygame.display.flip()
+        relogio.tick(60)
+    
+    pygame.quit()
+    sys.exit()
+
+if __name__ == "__main__":
+    main()
